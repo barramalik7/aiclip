@@ -1,0 +1,36 @@
+# AI Viral Clipper Dependencies
+# Target: Python 3.12+
+
+# === Core Engine ===
+yt-dlp>=2024.1.0              # YouTube ingestion (1080p focus)
+ffmpeg-python>=0.2.0          # FFmpeg wrapper for cutting/rendering
+
+# === Intelligence ===
+whisperx @ git+https://github.com/m-bain/whisperx.git@v3.1.5
+mediapipe>=0.10.0             # Face detection for smart crops
+opencv-python>=4.8.0            # Computer vision (needed for cv2)
+
+# === Subtitle Generation ===
+pysubs2>=1.7.0                # Programmatic .ass manipulation
+
+# === Math ===
+numpy>=1.26.0                 # Array operations, Kalman math
+
+# === AI Curation ===
+google-genai>=1.0.0           # Gemini 3.0 Flash SDK
+
+# === Data & Validation ===
+sqlmodel>=0.0.14              # Pydantic-based ORM
+pydantic>=2.5.0               # Data validation
+pydantic-settings>=2.1.0      # .env configuration
+
+# === UI ===
+streamlit>=1.31.0             # Web interface
+
+# === Utilities ===
+loguru>=0.7.0                 # Structured logging
+
+# === Development ===
+ruff>=0.1.0                   # Linting
+pytest>=8.0.0                 # Testing
+pytest-asyncio>=0.23.0        # Async test support
