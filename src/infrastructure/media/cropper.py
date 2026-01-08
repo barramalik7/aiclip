@@ -2,12 +2,12 @@
 AI Viral Clipper - Smart Cropper Service
 Handles intelligent video reframing using face tracking and fallback logic.
 """
-import shutil
 from pathlib import Path
 from typing import Optional
 
 
 from shared import logger
+from shared.utils.atomic_io import atomic_replace
 from infrastructure.media.processors import media_processor
 from infrastructure.media.trackers import create_tracker
 
@@ -42,7 +42,6 @@ class SmartCropper:
             output_path: Path to save cropped clip (usually temp filename)
         """
         path_in = Path(input_path)
-        path_out = Path(output_path)
         
         if not path_in.exists():
             logger.warning(f"Clip not found for cropping: {input_path}")
@@ -51,24 +50,16 @@ class SmartCropper:
         # 1. Determine Crop Center
         center_x = self._detect_face_center(str(path_in))
         
-        # 2. Perform Crop
-        media_processor.crop_to_vertical(
-            str(path_in), 
-            str(path_out), 
-            center_x=center_x
-        )
+        # 2. Perform Crop with atomic file replacement
+        # This ensures no partial files if process is interrupted
+        with atomic_replace(path_in) as temp_output:
+            media_processor.crop_to_vertical(
+                str(path_in), 
+                str(temp_output), 
+                center_x=center_x
+            )
         
-        # 3. Commit Change (Overwrite original if temp is successful)
-        # The engine logic was: temp -> move to input.
-        # We will follow that pattern here to ensure the file at input_path
-        # becomes the cropped version, or we can just return the output path.
-        # Looking at original engine.py: it moves temp_output to input_path.
-        # Let's keep the signature simple: input -> output. 
-        # But to match the engine's behavior "Modify in place" roughly:
-        
-        if path_out.exists():
-            shutil.move(str(path_out), str(path_in))
-            logger.info(f"Successfully reframed to 9:16: {path_in.name}")
+        logger.info(f"Successfully reframed to 9:16: {path_in.name}")
 
     def _detect_face_center(self, video_path: str) -> Optional[int]:
         """

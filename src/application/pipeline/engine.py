@@ -3,6 +3,7 @@ AI Viral Clipper - Pipeline Engine
 Threaded 8-step processing with EventBus integration and Dependency Injection.
 """
 import atexit
+import threading
 from concurrent.futures import ThreadPoolExecutor, Future
 from dataclasses import dataclass
 from enum import Enum
@@ -69,6 +70,8 @@ class PipelineEngine:
         self.executor = ThreadPoolExecutor(max_workers=max_workers)
         self._current_task: Optional[Future] = None
         self._stages: dict[PipelineStage, Callable] = {}
+        self._lock = threading.Lock()
+        self._running = False
         
         # Register cleanup handler for graceful shutdown
         atexit.register(self.shutdown)
@@ -114,7 +117,19 @@ class PipelineEngine:
     
     def run_async(self, url: str, style: str = "modern_tiktok") -> Future[ProcessingContext]:
         """Start pipeline execution in background thread."""
-        self._current_task = self.executor.submit(self._run_pipeline, url, style)
+        with self._lock:
+            if self._running:
+                raise RuntimeError("Pipeline already running. Please wait for completion.")
+            self._running = True
+        
+        def task_wrapper():
+            try:
+                return self._run_pipeline(url, style)
+            finally:
+                with self._lock:
+                    self._running = False
+        
+        self._current_task = self.executor.submit(task_wrapper)
         return self._current_task
     
     def is_running(self) -> bool:
@@ -123,7 +138,17 @@ class PipelineEngine:
     
     def run_sync(self, url: str, style: str = "modern_tiktok") -> ProcessingContext:
         """Run pipeline synchronously (blocking)."""
-        return self._run_pipeline(url, style)
+        # CONN-002 FIX: Add lock guard to prevent race conditions
+        with self._lock:
+            if self._running:
+                raise RuntimeError("Pipeline already running. Please wait for completion.")
+            self._running = True
+        
+        try:
+            return self._run_pipeline(url, style)
+        finally:
+            with self._lock:
+                self._running = False
     
     def _run_pipeline(self, url: str, style: str = "modern_tiktok") -> ProcessingContext:
         """Execute all 8 stages sequentially."""
@@ -202,11 +227,18 @@ class PipelineEngine:
     
     # === Stage Implementations ===
     
+    def _get_video_id(self, ctx: ProcessingContext) -> str:
+        """CONN-003 FIX: Safely get video ID with fallback to prevent AttributeError."""
+        if ctx.metadata and hasattr(ctx.metadata, 'id'):
+            return ctx.metadata.id
+        return ctx.video_id
+    
     def _stage_ingest(self, ctx: ProcessingContext) -> StageResult:
         """Stage 1: Validate URL and fetch metadata."""
         try:
             metadata = self.video_source.get_metadata(ctx.url)
             ctx.metadata = metadata
+            ctx.duration = metadata.duration
             logger.info(f"Video: {metadata.title} ({metadata.duration}s)")
             return StageResult(success=True, stage=PipelineStage.INGEST, data=metadata)
         except Exception as e:
@@ -319,10 +351,13 @@ class PipelineEngine:
     def _stage_crop(self, ctx: ProcessingContext) -> StageResult:
         """Stage 5: Crop to 9:16 vertical format using SmartCropper."""
         try:
+            # CONN-003 FIX: Use helper for null-safe video_id access
+            video_id = self._get_video_id(ctx)
+            
             for i, suggestion in enumerate(ctx.suggestions):
-                clip_filename = f"clip_{i}_{ctx.metadata.id}.mp4"
+                clip_filename = f"clip_{i}_{video_id}.mp4"
                 input_path = settings.temp_dir / clip_filename
-                temp_output = settings.temp_dir / f"crop_{i}_{ctx.metadata.id}.mp4"
+                temp_output = settings.temp_dir / f"crop_{i}_{video_id}.mp4"
                 
                 # Delegate to injected service
                 self.cropper.crop_clip(str(input_path), str(temp_output))
@@ -337,13 +372,16 @@ class PipelineEngine:
         try:
             settings.temp_dir.mkdir(parents=True, exist_ok=True)
             
+            # CONN-003 FIX: Use helper for null-safe video_id access
+            video_id = self._get_video_id(ctx)
+            
             for i, suggestion in enumerate(ctx.suggestions):
-                clip_filename = f"clip_{i}_{ctx.metadata.id}.mp4"
+                clip_filename = f"clip_{i}_{video_id}.mp4"
                 input_path = settings.temp_dir / clip_filename
-                temp_output = settings.temp_dir / f"subbed_{i}_{ctx.metadata.id}.mp4"
+                temp_output = settings.temp_dir / f"subbed_{i}_{video_id}.mp4"
                 
                 # Delegate to injected service
-                request_id = f"{i}_{ctx.metadata.id}"
+                request_id = f"{i}_{video_id}"
                 self.subtitler.process_clip(
                     str(input_path),
                     str(temp_output),

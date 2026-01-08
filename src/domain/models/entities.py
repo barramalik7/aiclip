@@ -95,6 +95,7 @@ class ProcessingContext(BaseModel):
     current_stage: int = 0
     total_stages: int = 8
     error_message: Optional[str] = None
+    duration: int = 0
     
     # Intermediate data
     video_path: Optional[str] = None

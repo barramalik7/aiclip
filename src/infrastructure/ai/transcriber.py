@@ -6,6 +6,21 @@ import torch
 import whisperx
 from shared import logger, settings
 
+# CONN-008 FIX: PyTorch 2.6 changed weights_only default to True
+# Pyannote/WhisperX models use omegaconf which isn't in the safe globals list
+try:
+    from omegaconf import ListConfig, DictConfig
+    torch.serialization.add_safe_globals([ListConfig, DictConfig])
+except ImportError:
+    # Fallback if omegaconf not available - monkey-patch torch.load
+    _original_torch_load = torch.load
+    def _patched_torch_load(*args, **kwargs):
+        if 'weights_only' not in kwargs:
+            kwargs['weights_only'] = False
+        return _original_torch_load(*args, **kwargs)
+    torch.load = _patched_torch_load
+    logger.warning("omegaconf not found, using torch.load fallback for model loading")
+
 class Transcriber:
     """
     Wrapper around WhisperX for precise transcription and alignment.
@@ -36,12 +51,23 @@ class Transcriber:
                 logger.info(f"WhisperX model loaded successfully on {self.device}")
             except Exception as e:
                 error_msg = str(e)
-                logger.error(f"Failed to load WhisperX model: {error_msg}")
-                if "Pipeline" in error_msg:
-                    logger.error("TIP: This error often occurs due to missing CTranslate2 or inconsistent WhisperX dependencies. Try 'pip install ctranslate2' or reinstalling whisperx.")
-                if "cuda" in self.device.lower() and ("cublas" in error_msg or "cudnn" in error_msg):
-                    logger.error("TIP: CUDA libraries are missing or incompatible. Check your NVIDIA driver and CUDA toolkit versions.")
-                raise
+                # Fallback for int8 error on incompatible CUDA cards
+                if "int8" in error_msg and self.compute_type == "int8":
+                    logger.warning(f"Int8 quantization failed ({error_msg}), falling back to float16...")
+                    self.compute_type = "float16"
+                    self._model = whisperx.load_model(
+                        model_name, 
+                        self.device, 
+                        compute_type=self.compute_type
+                    )
+                    logger.info("WhisperX model loaded with float16 fallback")
+                else:
+                    logger.error(f"Failed to load WhisperX model: {error_msg}")
+                    if "Pipeline" in error_msg:
+                        logger.error("TIP: This error often occurs due to missing CTranslate2 or inconsistent WhisperX dependencies. Try 'pip install ctranslate2' or reinstalling whisperx.")
+                    if "cuda" in self.device.lower() and ("cublas" in error_msg or "cudnn" in error_msg):
+                        logger.error("TIP: CUDA libraries are missing or incompatible. Check your NVIDIA driver and CUDA toolkit versions.")
+                    raise
                 
         return self._model
     
@@ -75,7 +101,8 @@ class Transcriber:
         
         # 1. Transcribe (Faster-Whisper backend)
         # batch_size=16 is conservative for 8GB VRAM
-        result = self.model.transcribe(audio_path, batch_size=16)
+        # chunk_size=30 optimization for long videos to prevent OOM
+        result = self.model.transcribe(audio_path, batch_size=16, chunk_size=30)
         segments = result["segments"]
         language = result["language"]
         

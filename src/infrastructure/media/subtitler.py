@@ -2,11 +2,11 @@
 AI Viral Clipper - Subtitle Service
 Handles transcription, subtitle generation, and burning for video clips.
 """
-import shutil
 from pathlib import Path
 from typing import List, Optional
 
 from shared import logger
+from shared.utils.atomic_io import atomic_replace
 from infrastructure.ai.transcriber import transcriber
 from infrastructure.media.processors import media_processor
 from infrastructure.media.subtitle_gen import subtitle_generator, SubtitleSegment
@@ -26,7 +26,6 @@ class SubtitleService:
             style: Name of the caption style template to use
         """
         path_in = Path(input_path)
-        path_out = Path(output_path)
         
         if not path_in.exists():
             logger.warning(f"Clip not found for subtitling: {input_path}")
@@ -57,15 +56,13 @@ class SubtitleService:
             style_name=style
         )
         
-        # 3. Burn Subtitles
-        media_processor.burn_subtitles(
-            input_path=str(path_in),
-            output_path=str(path_out),
-            subtitle_path=str(ass_path)
-        )
+        # 3. Burn Subtitles with atomic file replacement
+        # This ensures no partial files if process is interrupted
+        with atomic_replace(path_in) as temp_output:
+            media_processor.burn_subtitles(
+                input_path=str(path_in),
+                output_path=str(temp_output),
+                subtitle_path=str(ass_path)
+            )
         
-        # 4. Commit (Overwrite original or keep as new file)
-        # Similar compatibility logic to SmartCropper
-        if path_out.exists():
-            shutil.move(str(path_out), str(path_in))
-            logger.info(f"Subtitles burned successfully: {path_in.name}")
+        logger.info(f"Subtitles burned successfully: {path_in.name}")

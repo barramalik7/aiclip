@@ -105,13 +105,10 @@ class VideoService:
             return results
             
         except Exception as e:
-            # SEC-001 FIX: Sanitize exception messages to prevent internal path exposure
+            # CONN-006 FIX: Use centralized error sanitization utility
+            from shared.utils import sanitize_error_message
             logger.exception("Video processing service failed")
-            error_msg = str(e)
-            # Remove any filesystem paths from error message
-            if ":\\" in error_msg or ":/" in error_msg:
-                error_msg = "An internal processing error occurred. Please try again."
-            results["error"] = error_msg
+            results["error"] = sanitize_error_message(e)
             return results
 
     def get_ai_status(self) -> bool:

@@ -9,8 +9,15 @@ from pathlib import Path
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parent))
 
-from shared import settings, setup_logging, event_bus, EventType
-from domain import ClipperError, InvalidURLError, AIError
+from shared import (
+    settings, setup_logging, event_bus, EventType,
+    clean_temp_directory, clean_output_directory, clean_logs_directory,
+    get_temp_stats, get_output_stats, get_logs_stats, format_bytes
+)
+from domain import (
+    ClipperError, InvalidURLError, AIError, 
+    DownloadError, FFmpegError, TranscriptionError, DatabaseError
+)
 from application import pipeline_engine, data_service
 from infrastructure import youtube_adapter, init_database, STYLE_TEMPLATES, gemini_adapter
 from presentation import (
@@ -128,6 +135,11 @@ def on_back_to_grid():
 # === Processing Logic ===
 def process_video(url: str, style: str = "modern_tiktok"):
     """Process video through the 8-step pipeline using VideoService."""
+    # CONN-002 FIX: Early exit if already processing (frontend debounce)
+    if st.session_state.get("processing", False):
+        st.toast("Already processing, please wait...", icon="⏳")
+        return
+    
     st.session_state.error = None
     st.session_state.results = None
     st.session_state.processing = True
@@ -150,30 +162,52 @@ def process_video(url: str, style: str = "modern_tiktok"):
             if results.get("error"):
                 raise Exception(results["error"])
             
-            # Update Session State
-            st.session_state.video_info = results["video_info"]
-            st.session_state.clips = results["clips"]
-            st.session_state.clip_paths = results["clip_paths"]
+            # CONN-004 FIX: Use .get() with defaults for all dictionary access
+            video_info = results.get("video_info") or {}
+            st.session_state.video_info = video_info
+            st.session_state.clips = results.get("clips", [])
+            st.session_state.clip_paths = results.get("clip_paths", [])
             st.session_state.results = True
             
-            # Set video path for preview (VideoService provides this now)
-            if results.get("video_info") and results["video_info"].get("path"):
-                 st.session_state.video_path = results["video_info"]["path"]
+            # Safe nested access for video path
+            if video_info.get("path"):
+                st.session_state.video_path = video_info["path"]
 
             status.update(label="✅ Processing Complete!", state="complete", expanded=False)
-            
+        
+        # CONN-001 FIX: Expanded exception handling for all domain exception types
         except InvalidURLError as e:
             status.update(label="❌ Invalid URL", state="error")
             st.session_state.error = e.user_message
             st.session_state.results = None
-            
+        
+        except DownloadError as e:
+            status.update(label="❌ Download Failed", state="error")
+            st.session_state.error = f"Video unavailable: {e.user_message}"
+            st.session_state.results = None
+        
         except AIError as e:
             status.update(label="⚠️ AI Service Busy", state="error")
-            st.session_state.error = f"AI Service Error: {e.user_message}"
+            st.session_state.error = f"AI analysis unavailable: {e.user_message}"
+            st.session_state.results = None
+        
+        except FFmpegError as e:
+            status.update(label="❌ Processing Error", state="error")
+            st.session_state.error = f"Video processing failed: {e.user_message}"
+            st.session_state.results = None
+        
+        except TranscriptionError as e:
+            status.update(label="❌ Transcription Failed", state="error")
+            st.session_state.error = f"Could not transcribe audio: {e.user_message}"
+            st.session_state.results = None
+        
+        except DatabaseError as e:
+            status.update(label="❌ Storage Error", state="error")
+            st.session_state.error = "Failed to save results. Please try again."
             st.session_state.results = None
             
         except ClipperError as e:
-            # Generic domain error
+            # Catch-all for any other domain-level errors
             status.update(label="❌ Processing Failed", state="error")
             st.session_state.error = e.user_message
             st.session_state.results = None
@@ -182,10 +216,12 @@ def process_video(url: str, style: str = "modern_tiktok"):
             from shared import logger
             logger.exception("Unexpected pipeline crash")
             status.update(label="🚨 System Error", state="error")
-            st.session_state.error = "An unexpected error occurred. Tech support has been notified."
+            st.session_state.error = "An unexpected error occurred. Please try again later."
             st.session_state.results = None
     
     st.session_state.processing = False
+
+
 
 
 # === Main UI ===
@@ -196,7 +232,7 @@ def main():
     hero_section()
     
     # URL input section
-    col1, col2, col3 = st.columns([1, 3, 1])
+    col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
         url = st.text_input(
             "YouTube URL",
@@ -210,11 +246,13 @@ def main():
     selected_style = "modern_tiktok"
     selected_aspect = "9:16"
     
-    with st.expander("🎨 Customize Style & Format (Optional)", expanded=False):
-        selected_style, selected_aspect = caption_style_selector(
-            default_style="modern_tiktok",
-            default_aspect_ratio="9:16"
-        )
+    c1, c2, c3 = st.columns([1, 2, 1])
+    with c2:
+        with st.expander("🎨 Customize Style & Format (Optional)", expanded=False):
+            selected_style, selected_aspect = caption_style_selector(
+                default_style="modern_tiktok",
+                default_aspect_ratio="9:16"
+            )
     
     # Store aspect ratio dimensions in session
     width, height = get_aspect_ratio_dimensions(selected_aspect)
@@ -224,7 +262,12 @@ def main():
     # Generate button
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
-        if st.button("✨ GENERATE VIRAL CLIPS", use_container_width=True, type="primary"):
+        if st.button(
+            "✨ GENERATE VIRAL CLIPS",
+            use_container_width=True,
+            type="primary",
+            disabled=st.session_state.processing
+        ):
             if url:
                 process_video(url, style=selected_style)
             else:
@@ -353,10 +396,34 @@ def render_empty_state():
 
 
 def render_sidebar():
-    """Render minimal sidebar with version footer only."""
+    """Render sidebar with maintenance tools and version info."""
     with st.sidebar:
+        # Maintenance Tools
+        st.header("Filesystem Utilities")
+        
+        # Temp Cache
+        t_count, t_size = get_temp_stats()
+        if st.button(f"🗑️ Clear Temp ({format_bytes(t_size)})", use_container_width=True, help="Clean local temp directory"):
+            count, freed = clean_temp_directory()
+            st.toast(f"Cleaned {count} files ({format_bytes(freed)})", icon="🧹")
+            st.rerun()
+
+        # Output Cache
+        o_count, o_size = get_output_stats()
+        if st.button(f"📦 Clear Output ({format_bytes(o_size)})", use_container_width=True, help="Clean generated clips"):
+            count, freed = clean_output_directory()
+            st.toast(f"Cleaned {count} files ({format_bytes(freed)})", icon="🧹")
+            st.rerun()
+            
+        # Logs Cache
+        l_count, l_size = get_logs_stats()
+        if st.button(f"📝 Clear Logs ({format_bytes(l_size)})", use_container_width=True, help="Clean log files"):
+            count, freed = clean_logs_directory()
+            st.toast(f"Cleaned {count} files ({format_bytes(freed)})", icon="🧹")
+            st.rerun()
+
         # Spacer to push footer to bottom
-        st.markdown("<div style='flex-grow: 1; min-height: 50vh;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='flex-grow: 1; min-height: 20vh;'></div>", unsafe_allow_html=True)
         
         # Footer with version info
         st.markdown("---")

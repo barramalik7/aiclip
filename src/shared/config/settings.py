@@ -58,6 +58,11 @@ class Settings(BaseSettings):
         """Logs directory (always inside src/)."""
         return _SRC_DIR / "logs"
     
+    @property
+    def cookies_path(self) -> Path:
+        """CONN-005 FIX: Path to YouTube authentication cookies (project root)."""
+        return _SRC_DIR.parent / "cookies.txt"
+    
     def ensure_dirs(self) -> None:
         """Create output, temp, and logs directories if they don't exist."""
         self.output_dir.mkdir(parents=True, exist_ok=True)

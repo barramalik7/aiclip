@@ -142,6 +142,17 @@ src/
 
 ---
 
+### ✅ Milestone 11: Connectivity Audit & Data Flow Integrity (COMPLETE)
+*Goal: Audit the client-server handshake for race conditions, null safety, and exception propagation.*
+- [x] **PyTorch 2.6 Compatibility**: Resolved breaking change in model loading via `safe_globals` allowlisting.
+- [x] **Exception Mapping**: Expanded frontend logic to catch and map specific backend errors (`DownloadError`, `FFmpegError`).
+- [x] **Null/Undefined Safety**: Implemented `_get_video_id` helper in pipeline engine to prevent `AttributeError` on partially missing metadata.
+- [x] **Race Condition Hardening**: Added lock guards to `run_sync` to prevent concurrent pipeline execution from rapid user input.
+- [x] **DRY Error Handling**: Centralized error sanitization in `error_utils.py` to prevent internal path leaks.
+
+---
+
+
 ## 🔧 Technical Stack
 - **Framework**: Streamlit (Front-end), `ThreadPoolExecutor` (Backend)
 - **AI Analytics**: `gemini-3-flash-preview` (High Speed Curation)

@@ -51,6 +51,7 @@ src/data/*.sqlite
 src/.env
 .env.*
 ! .env.example
+cookies.txt
 
 # Logs
 *.log
@@ -78,3 +79,26 @@ coverage.xml
 *.cover
 .hypothesis/
 .instafail/
+
+# Models & Large Weights
+models/
+.cache/
+torch_cache/
+whisper_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Local/IDE
+.antigravity/
+.agent/
+node_modules/
+dist/
+build/
+*.spec
+
+# Streamlit
+.streamlit/config.toml
+!.streamlit/public_config.toml
+

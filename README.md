@@ -22,6 +22,10 @@
  
  💎 **Robust Hardware Compatibility** — Automatic CPU fallback for WhisperX transcription handles incompatible/newer CUDA architectures (e.g., RTX 50-series) gracefully using INT8 quantization for maximum memory efficiency.
  
+ 🛡️ **Data Flow Integrity** — Rigorous connection audit ensures null-safety (Pydantic), exception mapping (domain exceptions), and race condition prevention (lock guards).
+ 
+ 🧹 **Repository Hygiene** — Clean `.gitignore` optimized for AI development, guarding against model weight leakage and local IDE artifacts.
+ 
  🔄 **Optimized Flow** — Style selection now happens at the start, allowing users to define the visual look before processing begins.
 
 

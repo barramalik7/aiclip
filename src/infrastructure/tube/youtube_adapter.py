@@ -30,9 +30,11 @@ class YouTubeAdapter:
     
     # YouTube URL patterns
     URL_PATTERNS = [
-        r'(?:https?://)?(?:www\.)?youtube\.com/watch\?v=([a-zA-Z0-9_-]{11})',
+        r'(?:https?://)?(?:www\.)?youtube\.com/watch\?.*v=([a-zA-Z0-9_-]{11})',
         r'(?:https?://)?(?:www\.)?youtu\.be/([a-zA-Z0-9_-]{11})',
         r'(?:https?://)?(?:www\.)?youtube\.com/shorts/([a-zA-Z0-9_-]{11})',
+        r'(?:https?://)?(?:www\.)?youtube\.com/live/([a-zA-Z0-9_-]{11})',
+        r'(?:https?://)?(?:www\.)?youtube\.com/embed/([a-zA-Z0-9_-]{11})',
     ]
     
     def __init__(self):
@@ -72,6 +74,11 @@ class YouTubeAdapter:
             'no_warnings': True,
             'extract_flat': False,
         }
+        
+        # CONN-005 FIX: Use centralized cookie path
+        cookie_path = settings.cookies_path
+        if cookie_path.exists():
+            ydl_opts['cookiefile'] = str(cookie_path)
         
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -117,6 +124,19 @@ class YouTubeAdapter:
         if output_template is None:
             output_template = str(self.download_dir / f"{video_id}.%(ext)s")
         
+        # CRITICAL-003: Clean up any partial downloads from previous failures
+        for partial in self.download_dir.glob(f"{video_id}*.part"):
+            try:
+                partial.unlink(missing_ok=True)
+                logger.debug(f"Cleaned partial file: {partial}")
+            except Exception:
+                pass
+        for partial in self.download_dir.glob(f"{video_id}*.ytdl"):
+            try:
+                partial.unlink(missing_ok=True)
+            except Exception:
+                pass
+        
         ydl_opts = {
             'format': f'bestvideo[height<={quality}]+bestaudio/best[height<={quality}]',
             'outtmpl': output_template,
@@ -125,6 +145,21 @@ class YouTubeAdapter:
             'no_warnings': False,
             'progress_hooks': [self._progress_hook],
         }
+
+        # If cookies exist, use them and DO NOT impersonate mobile clients (which often don't support cookies/formats)
+        # If no cookies, try to impersonate mobile clients to bypass basic 403s
+        # CONN-005 FIX: Use centralized cookie path
+        cookie_path = settings.cookies_path
+        if cookie_path.exists():
+            ydl_opts['cookiefile'] = str(cookie_path)
+            logger.info("Using cookies.txt for authentication")
+        else:
+            logger.info("No cookies found, using client impersonation (Android/iOS)")
+            ydl_opts['extractor_args'] = {
+                'youtube': {
+                    'player_client': ['android', 'ios'],
+                }
+            }
         
         try:
             logger.info(f"Downloading video: {video_id} at {quality}p")
@@ -177,6 +212,11 @@ class YouTubeAdapter:
             'outtmpl': str(self.download_dir / video_id),
             'quiet': True,
         }
+        
+        # CONN-005 FIX: Use centralized cookie path
+        cookie_path = settings.cookies_path
+        if cookie_path.exists():
+            ydl_opts['cookiefile'] = str(cookie_path)
         
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
