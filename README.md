@@ -8,7 +8,7 @@
 
 ## Features
 
-🧠 **AI-Powered Analysis** — Gemini 3.0 Flash with "Social Media Strategist" prompt identifies viral segments
+🧠 **AI-Powered Analysis** — Gemini 3.5 Flash identifies viral segments with "Social Media Strategist" framing
 
 🎨 **10 Caption Styles** — Hormozi, MrBeast, Minimalist, Kinetic, Aesthetic, Raw, Hype, Cinematic, Graphic, Modern TikTok
 
@@ -34,13 +34,14 @@
 ### 1. Clone and Install
 
 ```bash
-cd aiclip/src
-pip install -r requirements.txt
+cd aiclip
+pip install -r src/requirements.txt
 ```
 
 ### 2. Configure API Key
 
 ```bash
+cd src
 copy .env.example .env
 # Edit .env and add your GEMINI_API_KEY
 ```
@@ -67,10 +68,11 @@ graph TD
 
 ### Architectural Layers
 
-1. **Presentation Layer** (`src/app.py`, `src/presentation/`): Handles the user interface and state management using **Streamlit** with a custom **Glassmorphic** design system.
-2. **Application Layer** (`src/application/`): Orchestrates high-level business workflows via the `VideoService` and the 8-step `PipelineEngine`.
-3. **Domain Layer** (`src/domain/`): Contains the core business logic and **Pydantic/SQLModel** entities that define the system's data contracts.
-4. **Infrastructure Layer** (`src/infrastructure/`): Implements external adapters for **Gemini AI**, **WhisperX**, **FFmpeg**, and **SQLite** persistence.
+1. **Presentation Layer** (`src/app.py`, `src/ui/`): Handles the user interface and state management using **Streamlit** with a custom **Glassmorphic** design system.
+2. **Application Layer** (`src/services/`): Orchestrated via `VideoService` for high-level business workflows.
+3. **Domain Layer** (`src/core/`): Contains the core business logic, **PipelineEngine**, and **Pydantic/SQLModel** entities.
+4. **Infrastructure Layer** (`src/adapters/`): Implements external adapters for **Gemini AI**, **WhisperX**, **FFmpeg**, and **yt-dlp**.
+5. **Persistence Layer** (`src/db/`): Handles **SQLite** data storage and retrieval.
 
 ## The 8-Step Engine
 
@@ -107,7 +109,7 @@ pytest tests/ -v
 ## Tech Stack
 
 - **Framework**: Streamlit + ThreadPoolExecutor
-- **AI curation**: Gemini 3.0 Flash
+- **AI curation**: Gemini 3.5 Flash
 - **Transcription**: WhisperX (Large v3) with Phoneme Alignment
 - **Media**: FFmpeg, MediaPipe, pysubs2
 - **Data**: SQLModel + SQLite

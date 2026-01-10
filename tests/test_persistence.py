@@ -5,9 +5,10 @@ from datetime import datetime
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from infrastructure import init_database, VideoRepository, ClipRepository
-from infrastructure.persistence import database
-from domain import Video, ViralClip
+from db.database import init_database
+from db.repository import VideoRepository, ClipRepository
+from db.database import database
+from core.models import Video, ViralClip
 
 # Initialize
 init_database()

@@ -43,27 +43,30 @@ src/
 ├── .gitignore                  # Ignore temp/, output/, .venv/
 ├── app.py                      # Main UI Controller
 ├── requirements.txt            # Dependency manifest
-├── application/                # Application Layer (Orchestration)
-│   ├── pipeline/               # 8-Step Engine Orchestrator
-│   └── services/               # Workflow singletons (Video, Curation, Data)
-├── domain/                     # Domain Layer (Pure Entities)
-│   ├── models/                 # Pydantic/SQLModel entities
-│   ├── exceptions/             # Custom Error hierarchy
-│   └── interfaces/             # Protocol definitions
-├── infrastructure/             # Infrastructure Layer (Adapters)
-│   ├── ai/                     # Gemini & Whisper Adapters
-│   ├── media/                  # FFmpeg, SmartCropper, & SubtitleService
-│   ├── persistence/            # SQLModel Database repository
-│   └── tube/                   # yt-dlp Adapter (1080p focus)
-├── presentation/               # Presentation Layer (View)
+├── adapters/                   # Infrastructure Layer (Adapters)
+│   ├── gemini_adapter.py       # Gemini 3.5 Flash Integration
+│   ├── whisperx_adapter.py     # WhisperX Transcription
+│   ├── ffmpeg_adapter.py       # FFmpeg Media Handling
+│   └── youtube_adapter.py      # yt-dlp Video Ingestion
+├── core/                       # Domain Layer (Pure Entities & Engine)
+│   ├── engine.py               # 8-Step Pipeline Engine
+│   ├── models.py               # Pydantic/SQLModel entities
+│   ├── exceptions.py           # Custom Error hierarchy
+│   └── styles.py               # 10 Caption Style Templates
+├── services/                   # Application Layer (Orchestration)
+│   ├── video_service.py        # Video Workflow Singleton
+│   ├── curation_service.py     # AI Curation Logic
+│   └── data_service.py         # Persistence Orchestration
+├── db/                         # Persistence Layer (SQLite)
+│   ├── database.py             # SQLModel Session Management
+│   └── repository.py           # Data Access Patterns
+├── ui/                         # Presentation Layer (View)
 │   ├── components/             # Reusable UI widgets
 │   └── styles/                 # Custom Glassmorphic CSS
 ├── shared/                     # Cross-cutting Concerns (Utilities)
 │   ├── config/                 # Pydantic Settings
-│   ├── logging/                # Performance-optimized logging
-│   ├── events/                 # Thread-safe EventBus
-│   └── utils/                  # General helper functions
-├── data/                       # Persistent SQLite database
+│   ├── logging/                # Structured Logging
+│   └── decorators.py           # Error Handlers & Utilities
 ├── temp/                       # Temporary processing artifacts
 └── output/                     # Final render social-ready clips
 ```
@@ -155,7 +158,7 @@ src/
 
 ## 🔧 Technical Stack
 - **Framework**: Streamlit (Front-end), `ThreadPoolExecutor` (Backend)
-- **AI Analytics**: `gemini-3-flash-preview` (High Speed Curation)
+- **AI Analytics**: `gemini-3.5-flash` (High Speed Curation)
 - **Transcription**: `WhisperX` (Large-v3 + Phoneme Alignment)
 - **Media**: FFmpeg (ASS Subtitles), OpenCV/Mediapipe (Smooth Tracking + Fallback)
 - **Caption Styles**: 10 predefined templates (Hormozi, MrBeast, etc.)

@@ -15,7 +15,7 @@ class TestDomainModels:
     
     def test_video_creation(self):
         """Test Video model creation."""
-        from domain import Video
+        from core.models import Video
         
         video = Video(
             id="test123",
@@ -31,7 +31,7 @@ class TestDomainModels:
     
     def test_clip_suggestion_creation(self):
         """Test ClipSuggestion model creation."""
-        from domain import ClipSuggestion
+        from core.models import ClipSuggestion
         
         suggestion = ClipSuggestion(
             start_time=10.0,
@@ -48,7 +48,7 @@ class TestDomainModels:
     
     def test_clip_suggestion_validation(self):
         """Test ClipSuggestion validation."""
-        from domain import ClipSuggestion
+        from core.models import ClipSuggestion
         from pydantic import ValidationError
         
         # Score should be 0-100
@@ -64,7 +64,7 @@ class TestDomainModels:
     
     def test_processing_context(self):
         """Test ProcessingContext model."""
-        from domain import ProcessingContext, ProcessingStatus
+        from core.models import ProcessingContext, ProcessingStatus
         
         ctx = ProcessingContext(
             video_id="test123",
@@ -81,7 +81,7 @@ class TestExceptions:
     
     def test_clipper_error(self):
         """Test base ClipperError."""
-        from domain.exceptions import ClipperError
+        from core.exceptions import ClipperError
         
         error = ClipperError("Internal error", "User-friendly message")
         
@@ -90,7 +90,7 @@ class TestExceptions:
     
     def test_invalid_url_error(self):
         """Test InvalidURLError."""
-        from domain.exceptions import InvalidURLError
+        from core.exceptions import InvalidURLError
         
         error = InvalidURLError("bad-url")
         
@@ -103,29 +103,29 @@ class TestYouTubeAdapter:
     
     def test_validate_url_standard(self):
         """Test standard YouTube URL validation."""
-        from infrastructure.tube import youtube_adapter
+        from adapters import youtube_adapter
         
         video_id = youtube_adapter.validate_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         assert video_id == "dQw4w9WgXcQ"
     
     def test_validate_url_short(self):
         """Test youtu.be URL validation."""
-        from infrastructure.tube import youtube_adapter
+        from adapters import youtube_adapter
         
         video_id = youtube_adapter.validate_url("https://youtu.be/dQw4w9WgXcQ")
         assert video_id == "dQw4w9WgXcQ"
     
     def test_validate_url_shorts(self):
         """Test YouTube Shorts URL validation."""
-        from infrastructure.tube import youtube_adapter
+        from adapters import youtube_adapter
         
         video_id = youtube_adapter.validate_url("https://youtube.com/shorts/dQw4w9WgXcQ")
         assert video_id == "dQw4w9WgXcQ"
     
     def test_validate_url_invalid(self):
         """Test invalid URL rejection."""
-        from infrastructure.tube import youtube_adapter
-        from domain.exceptions import InvalidURLError
+        from adapters import youtube_adapter
+        from core.exceptions import InvalidURLError
         
         with pytest.raises(InvalidURLError):
             youtube_adapter.validate_url("https://example.com/not-youtube")
@@ -136,7 +136,8 @@ class TestSubtitleGenerator:
     
     def test_available_styles(self):
         """Test that all 10 styles are available."""
-        from infrastructure.media import subtitle_generator, STYLE_TEMPLATES
+        from adapters.subtitle_gen import subtitle_generator
+        from core.styles import STYLE_TEMPLATES
         
         expected_styles = [
             "karaoke", "deep_diver", "pod_p", "popline", "seamless_bounce",
@@ -151,7 +152,7 @@ class TestSubtitleGenerator:
     
     def test_create_ass_file(self, tmp_path):
         """Test ASS file creation."""
-        from infrastructure.media import subtitle_generator, SubtitleSegment
+        from adapters.subtitle_gen import subtitle_generator, SubtitleSegment
         
         segments = [
             SubtitleSegment(text="Hello World", start_ms=0, end_ms=2000),
@@ -224,7 +225,7 @@ class TestKalmanSmoother:
     
     def test_smoothing(self):
         """Test Kalman filter smoothing."""
-        from infrastructure.media.trackers import KalmanSmoother
+        from adapters.trackers import KalmanSmoother
         
         smoother = KalmanSmoother()
         
@@ -237,7 +238,7 @@ class TestKalmanSmoother:
     
     def test_reset(self):
         """Test smoother reset."""
-        from infrastructure.media.trackers import KalmanSmoother
+        from adapters.trackers import KalmanSmoother
         
         smoother = KalmanSmoother()
         smoother.update(0.8)

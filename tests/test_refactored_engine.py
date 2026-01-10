@@ -10,16 +10,16 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from application.pipeline.engine import PipelineEngine, PipelineStage
-from domain import ProcessingContext, ProcessingStatus, Video, ClipSuggestion
-from infrastructure.tube.youtube_adapter import VideoMetadata
+from application.pipeline.engine import PipelineEngine
+from domain import ProcessingContext, ProcessingStatus, ProcessingStage, Video, ClipSuggestion
+from domain.interfaces import VideoSourceMetadata
 
 @pytest.fixture
 def mock_video_source():
     source = MagicMock()
     # Setup default return values
     source.validate_url.return_value = "video123"
-    source.get_metadata.return_value = VideoMetadata(
+    source.get_metadata.return_value = VideoSourceMetadata(
         id="video123",
         title="Test Video",
         channel="Test Channel",
@@ -66,8 +66,15 @@ def test_pipeline_execution_calls_services(
     
     # Setup Mocks
     # Mock media_processor to avoid FFmpeg calls
+    # Mock transcriber to avoid PyTorch calls
     with patch("application.services.curation_service") as mock_curation_service, \
-         patch("application.pipeline.engine.media_processor") as mock_media_processor:
+         patch("application.pipeline.engine.media_processor") as mock_media_processor, \
+         patch("application.pipeline.engine.transcriber") as mock_transcriber:
+        
+        # Setup transcriber return value
+        mock_transcriber.transcribe.return_value = [
+            {'start': 0.0, 'end': 10.0, 'text': 'Test transcript segment'}
+        ]
         # result of analyze_for_viral_segments
         mock_result = MagicMock()
         mock_result.suggestions = [

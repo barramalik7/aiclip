@@ -1,7 +1,4 @@
-"""
-AI Viral Clipper - Main Application V2
-Premium Streamlit UI with glassmorphic Zinc/Slate design.
-"""
+import boot  # MUST BE FIRST - PyTorch 2.6 Compatibility Fix
 import streamlit as st
 import sys
 from pathlib import Path
@@ -12,15 +9,20 @@ sys.path.insert(0, str(Path(__file__).parent))
 from shared import (
     settings, setup_logging, event_bus, EventType,
     clean_temp_directory, clean_output_directory, clean_logs_directory,
-    get_temp_stats, get_output_stats, get_logs_stats, format_bytes
+    get_temp_stats, get_output_stats, get_logs_stats, format_bytes,
+    run_scheduled_cleanup
 )
-from domain import (
+
+from core.exceptions import (
     ClipperError, InvalidURLError, AIError, 
     DownloadError, FFmpegError, TranscriptionError, DatabaseError
 )
-from application import pipeline_engine, data_service
-from infrastructure import youtube_adapter, init_database, STYLE_TEMPLATES, gemini_adapter
-from presentation import (
+# from core.engine import pipeline_engine # Not used directly if we use video_service
+from services.data_service import data_service
+from adapters import youtube_adapter, gemini_adapter
+from db.database import init_database
+from core.styles import STYLE_TEMPLATES
+from ui import (
     PREMIUM_CSS,
     hero_section,
     metrics_row,
@@ -89,34 +91,24 @@ def on_edit_clip(clip_id: int):
 
 def on_export_clip(clip_id: int):
     """Handle clip export action."""
-    import shutil
-    
     # Find the clip path
-    clip_index = -1
+    clip_path = None
     for i, c in enumerate(st.session_state.clips):
-        if c.id == clip_id:
-            clip_index = i
+        if c.id == clip_id and i < len(st.session_state.clip_paths):
+            clip_path = st.session_state.clip_paths[i]
             break
             
-    if clip_index >= 0 and clip_index < len(st.session_state.clip_paths):
-        src_path = Path(st.session_state.clip_paths[clip_index])
-        if src_path.exists():
-            # Create timestamped export filename
-            from datetime import datetime
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"viral_clip_{timestamp}_{clip_id}.mp4"
-            dest_path = settings.output_dir / filename
-            
-            try:
-                settings.output_dir.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_path, dest_path)
-                st.toast(f"Exported to output/{filename}", icon="✅")
-            except Exception as e:
-                st.toast(f"Export failed: {e}", icon="❌")
-        else:
-            st.toast("Clip file not found!", icon="⚠️")
+    if clip_path:
+        try:
+            from services import video_service
+            dest_path = video_service.export_clip(clip_path, clip_id)
+            # Make path relative for toast if possible, or just filename
+            filename = Path(dest_path).name
+            st.toast(f"Exported to output/{filename}", icon="✅")
+        except Exception as e:
+            st.toast(f"Export failed: {e}", icon="❌")
     else:
-        st.toast("Clip not selected properly", icon="⚠️")
+        st.toast("Clip file not found!", icon="⚠️")
 
 
 def on_select_clip(clip_id: int):
@@ -153,14 +145,12 @@ def process_video(url: str, style: str = "modern_tiktok"):
             st.write("✂️ **Step 3:** Generating viral clips...")
             
             # Delegate to Service Layer
-            from application.services import video_service
+            from services import video_service
             
             # This call blocks until completion (or error)
             # Future improvement: Use async/events for granular UI updates
             results = video_service.process_video_pipeline(url, style=style)
             
-            if results.get("error"):
-                raise Exception(results["error"])
             
             # CONN-004 FIX: Use .get() with defaults for all dictionary access
             video_info = results.get("video_info") or {}

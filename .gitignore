@@ -60,6 +60,8 @@ src/data/logs/
 *_test_output.txt
 test_output.txt
 full_test_output.txt
+test_result_*.txt
+final_test_results*.txt
 
 # OS
 .DS_Store
@@ -101,4 +103,7 @@ build/
 # Streamlit
 .streamlit/config.toml
 !.streamlit/public_config.toml
+
+# Backups
+src_backup/
 
